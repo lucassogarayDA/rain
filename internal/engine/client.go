@@ -60,14 +60,17 @@ func HashFiles(files []File) (string, error) {
 	cmd.Stdin = bytes.NewReader(payload)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	output, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("ejecutando rain-engine: %w: %s", err, stderr.String())
-	}
+	output, runErr := cmd.Output()
 
 	var result response
 	if err := json.Unmarshal(output, &result); err != nil {
+		if runErr != nil {
+			return "", fmt.Errorf("ejecutando rain-engine: %w: %s", runErr, stderr.String())
+		}
 		return "", fmt.Errorf("respuesta JSON inválida de rain-engine: %w", err)
+	}
+	if runErr != nil && result.Error == nil {
+		return "", fmt.Errorf("ejecutando rain-engine: %w: %s", runErr, stderr.String())
 	}
 	if result.Protocol != 1 {
 		return "", fmt.Errorf("versión de protocolo incompatible: %d", result.Protocol)
