@@ -14,6 +14,7 @@ import (
 "time"
 
 "rain/internal/config"
+	"rain/internal/engine"
 "rain/internal/ui"
 )
 
@@ -53,10 +54,10 @@ func writeFileHash(h hash.Hash, name, path string) error {
 }
 
 func computeResourceHash(appDir, androidJar string) (string, error) {
-	var files []string
 	resDir := filepath.Join(appDir, "src/main/res")
 	manifest := filepath.Join(appDir, "src/main/AndroidManifest.xml")
 
+	var files []engine.File
 	if err := filepath.Walk(resDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -65,30 +66,39 @@ func computeResourceHash(appDir, androidJar string) (string, error) {
 			return fmt.Errorf("información de archivo vacía para %s", path)
 		}
 		if !info.IsDir() {
-			files = append(files, path)
+			rel, relErr := filepath.Rel(resDir, path)
+			if relErr != nil {
+				return relErr
+			}
+			files = append(files, engine.File{Name: filepath.ToSlash(rel), Path: path})
 		}
 		return nil
 	}); err != nil {
 		return "", fmt.Errorf("recorriendo recursos %s: %w", resDir, err)
 	}
-	sort.Strings(files)
+
+	files = append(files,
+		engine.File{Name: "AndroidManifest.xml", Path: manifest},
+		engine.File{Name: "android.jar", Path: androidJar},
+	)
+	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
+
+	// Rust calcula el hash cuando rain-engine está instalado. La implementación
+	// Go se conserva como fallback para que la migración no rompa instalaciones
+	// existentes que todavía solo tengan el binario rain.
+	if engine.Available() {
+		h, err := engine.HashFiles(files)
+		if err != nil {
+			return "", fmt.Errorf("rain-engine: %w", err)
+		}
+		return h, nil
+	}
 
 	global := sha256.New()
 	for _, file := range files {
-		rel, err := filepath.Rel(resDir, file)
-		if err != nil {
+		if err := writeFileHash(global, file.Name, file.Path); err != nil {
 			return "", err
 		}
-		if err := writeFileHash(global, filepath.ToSlash(rel), file); err != nil {
-			return "", err
-		}
-	}
-
-	if err := writeFileHash(global, "AndroidManifest.xml", manifest); err != nil {
-		return "", fmt.Errorf("hash del manifest: %w", err)
-	}
-	if err := writeFileHash(global, "android.jar", androidJar); err != nil {
-		return "", fmt.Errorf("hash de android.jar para recursos: %w", err)
 	}
 	return fmt.Sprintf("%x", global.Sum(nil)), nil
 }
