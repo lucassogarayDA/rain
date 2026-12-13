@@ -29,7 +29,11 @@ type response struct {
 
 func executable() (string, error) {
 	if configured := os.Getenv("RAIN_ENGINE_PATH"); configured != "" {
-		return filepath.Abs(configured)
+		resolved, err := exec.LookPath(configured)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Abs(resolved)
 	}
 	return exec.LookPath("rain-engine")
 }
