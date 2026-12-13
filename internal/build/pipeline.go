@@ -81,7 +81,6 @@ func computeResourceHash(appDir, androidJar string) (string, error) {
 		engine.File{Name: "AndroidManifest.xml", Path: manifest},
 		engine.File{Name: "android.jar", Path: androidJar},
 	)
-	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 
 	// Rust calcula el hash cuando rain-engine está instalado. La implementación
 	// Go se conserva como fallback para que la migración no rompa instalaciones
