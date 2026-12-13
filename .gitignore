@@ -5,3 +5,6 @@ app/build/
 *.keystore
 *.jar
 rain
+
+# Rust engine build artifacts
+/engine/target/
